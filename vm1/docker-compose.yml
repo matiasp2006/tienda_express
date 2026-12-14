@@ -1,0 +1,86 @@
+# VM1 - Nodo de aplicación (192.168.56.10)
+# Contenedores: postgres, ms-negocio, api-gateway, frontend
+#
+#   cp .env.example .env      # y editar las claves
+#   docker compose up -d --build
+name: tienda-vm1
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      # Las usa postgres/init/01-init.sh para crear db_negocio y db_reportes
+      NEGOCIO_DB_PASSWORD: ${NEGOCIO_DB_PASSWORD}
+      REPORTES_DB_PASSWORD: ${REPORTES_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data          # persistencia
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"   # lo usa ms-reportes desde VM2 (db_reportes)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ms-negocio:
+    build: ./ms-negocio
+    image: tienda/ms-negocio
+    container_name: ms-negocio
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://usr_negocio:${NEGOCIO_DB_PASSWORD}@postgres:5432/db_negocio
+    volumes:
+      - /etc/localtime:/etc/localtime:ro   # fechas de ventas con la hora local de la VM
+    ports:
+      - "8001:8001"   # lo usan el gateway y los Workers (desde VM2)
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api-gateway:
+    build: ./api-gateway
+    image: tienda/api-gateway
+    container_name: api-gateway
+    restart: unless-stopped
+    environment:
+      MS_NEGOCIO_URL: http://ms-negocio:8001          # misma VM: red interna de Docker
+      MS_REPORTES_URL: http://${VM2_IP}:8002          # otra VM: IP real, nunca localhost
+      GATEWAY_TIMEOUT: "30"
+    ports:
+      - "8000:8000"
+    depends_on:
+      ms-negocio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build: ./frontend
+    image: tienda/frontend
+    container_name: frontend
+    restart: unless-stopped
+    environment:
+      GATEWAY_URL: http://api-gateway:8000
+    ports:
+      - "80:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,51 @@
+body {
+  background-color: #f4f6f9;
+}
+
+.navbar .nav-link.active {
+  background-color: rgba(255, 255, 255, 0.18);
+  border-radius: 0.375rem;
+}
+
+.card {
+  border: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.table td,
+.table th {
+  vertical-align: middle;
+}
+
+.tabla-scroll {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.tabla-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.indicador {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.barra-fondo {
+  background-color: #e9ecef;
+  border-radius: 0.25rem;
+  height: 0.6rem;
+}
+
+.barra {
+  height: 100%;
+  border-radius: 0.25rem;
+  background-color: var(--bs-primary);
+}
+
+.text-mono {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.85em;
+}

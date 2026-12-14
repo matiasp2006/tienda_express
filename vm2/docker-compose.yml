@@ -1,0 +1,85 @@
+# VM2 - Nodo de procesamiento distribuido (192.168.56.20)
+# Contenedores: rabbitmq, ms-reportes, worker1, worker2
+#
+#   cp .env.example .env      # y editar las claves
+#   docker compose up -d --build
+#
+# Demo de tolerancia a fallos:   docker compose stop worker1   /   docker compose start worker1
+name: tienda-vm2
+
+# Configuración común de los dos Workers: misma imagen, mismo código.
+x-worker: &worker
+  build: ./worker
+  image: tienda/worker
+  restart: unless-stopped
+  stop_grace_period: 5s
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+    ms-reportes:
+      condition: service_healthy
+
+x-worker-env: &worker-env
+  RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+  COLA_REPORTES: cola_reportes
+  MS_NEGOCIO_URL: http://${VM1_IP}:8001      # otra VM: IP real
+  MS_REPORTES_URL: http://ms-reportes:8002   # misma VM: red interna de Docker
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: rabbitmq
+    hostname: rabbitmq          # fijo: RabbitMQ guarda sus datos según el nombre del nodo
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq     # persistencia de colas y mensajes
+    ports:
+      - "15672:15672"   # panel web: http://192.168.56.20:15672 (5672 solo se usa dentro de VM2)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  ms-reportes:
+    build: ./ms-reportes
+    image: tienda/ms-reportes
+    container_name: ms-reportes
+    restart: unless-stopped
+    environment:
+      # db_reportes vive en el PostgreSQL de VM1
+      DATABASE_URL: postgresql://usr_reportes:${REPORTES_DB_PASSWORD}@${VM1_IP}:5432/db_reportes
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      COLA_REPORTES: cola_reportes
+    ports:
+      - "8002:8002"   # lo usa el API Gateway desde VM1
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=5)"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+      start_period: 10s
+
+  worker1:
+    <<: *worker
+    container_name: worker1
+    environment:
+      <<: *worker-env
+      WORKER_NAME: worker1
+
+  worker2:
+    <<: *worker
+    container_name: worker2
+    environment:
+      <<: *worker-env
+      WORKER_NAME: worker2
+
+volumes:
+  rabbitmq_data:
