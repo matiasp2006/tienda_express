@@ -22,34 +22,69 @@ function Progreso({ lote }) {
   )
 }
 
-function Comparacion({ lotes }) {
-  const completos = lotes.filter((l) => l.completo && l.tiempo_total_s != null)
-  if (completos.length < 2) {
-    return <p className="text-muted small mb-0">Cuando haya al menos 2 lotes terminados se comparan aquí.</p>
+// Solo tiene sentido comparar lotes con el mismo trabajo: misma cantidad de tareas y mismo tipo de reporte.
+function agruparLotes(lotes) {
+  const grupos = new Map()
+  for (const l of lotes) {
+    if (!l.completo || l.tiempo_total_s == null) continue
+    const clave = `${l.cantidad}|${l.tipo}`
+    if (!grupos.has(clave)) grupos.set(clave, { cantidad: l.cantidad, tipo: l.tipo, lotes: [] })
+    grupos.get(clave).lotes.push(l)
   }
-  const maximo = Math.max(...completos.map((l) => l.tiempo_total_s))
-  const masLento = completos.reduce((a, b) => (b.tiempo_total_s > a.tiempo_total_s ? b : a))
+  return [...grupos.values()]
+    .map((g) => ({ ...g, lotes: g.lotes.sort((a, b) => b.tiempo_total_s - a.tiempo_total_s) }))
+    .sort((a, b) => a.cantidad - b.cantidad || a.tipo.localeCompare(b.tipo))
+}
+
+function GrupoComparacion({ grupo }) {
+  const masLento = grupo.lotes[0]
+  return (
+    <div className="mb-3">
+      <h6 className="small fw-bold mb-2">
+        {grupo.cantidad} tareas <span className="text-muted fw-normal">· {grupo.tipo}</span>
+      </h6>
+      {grupo.lotes.map((l) => {
+        const workers = Object.keys(l.por_worker).length
+        return (
+          <div key={l.id} className="mb-2">
+            <div className="d-flex justify-content-between small">
+              <span>{l.descripcion} <span className="text-muted">({workers} worker/s)</span></span>
+              <span className="fw-semibold">
+                {l.tiempo_total_s.toFixed(2)} s
+                {l.id === masLento.id
+                  ? grupo.lotes.length > 1 && <span className="text-muted fw-normal ms-2">referencia</span>
+                  : <span className="text-success ms-2">×{(masLento.tiempo_total_s / l.tiempo_total_s).toFixed(2)} más rápido</span>}
+              </span>
+            </div>
+            <div className="barra-fondo" style={{ height: '1rem' }}>
+              <div className={`barra ${workers > 1 ? 'bg-success' : 'bg-primary'}`}
+                style={{ width: `${(l.tiempo_total_s / masLento.tiempo_total_s) * 100}%` }} />
+            </div>
+          </div>
+        )
+      })}
+      {grupo.lotes.length === 1 && (
+        <p className="small text-muted mb-0">Lanza otro lote de {grupo.cantidad} tareas del mismo tipo para comparar.</p>
+      )}
+    </div>
+  )
+}
+
+function Comparacion({ lotes }) {
+  const grupos = agruparLotes(lotes)
+  if (!grupos.some((g) => g.lotes.length > 1)) {
+    return (
+      <p className="text-muted small mb-0">
+        Cuando haya al menos 2 lotes terminados con la misma cantidad de tareas y el mismo tipo se comparan aquí.
+      </p>
+    )
+  }
   return (
     <>
-      {completos.map((l) => (
-        <div key={l.id} className="mb-2">
-          <div className="d-flex justify-content-between small">
-            <span>{l.descripcion} <span className="text-muted">({Object.keys(l.por_worker).length} worker/s)</span></span>
-            <span className="fw-semibold">
-              {l.tiempo_total_s.toFixed(2)} s
-              {l.id !== masLento.id && (
-                <span className="text-success ms-2">×{(masLento.tiempo_total_s / l.tiempo_total_s).toFixed(2)} más rápido</span>
-              )}
-            </span>
-          </div>
-          <div className="barra-fondo" style={{ height: '1rem' }}>
-            <div className={`barra ${Object.keys(l.por_worker).length > 1 ? 'bg-success' : 'bg-primary'}`}
-              style={{ width: `${(l.tiempo_total_s / maximo) * 100}%` }} />
-          </div>
-        </div>
-      ))}
+      {grupos.map((g) => <GrupoComparacion key={`${g.cantidad}|${g.tipo}`} grupo={g} />)}
       <p className="small text-muted mt-2 mb-0">
-        Speedup = tiempo del lote más lento ÷ tiempo del lote. Con 2 Workers no siempre se llega a ×2:
+        Solo se comparan lotes con la misma cantidad de tareas y el mismo tipo de reporte.
+        Speedup = tiempo del lote más lento del grupo ÷ tiempo del lote. Con 2 Workers no siempre se llega a ×2:
         dependen de las 2 vCPU de VM2 y comparten ms-negocio y PostgreSQL en VM1.
       </p>
     </>
