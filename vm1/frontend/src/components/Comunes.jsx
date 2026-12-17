@@ -53,7 +53,7 @@ const COLORES_ESTADO = {
 
 export function EstadoBadge({ estado }) {
   return (
-    <span className={`badge text-bg-${COLORES_ESTADO[estado] || 'light'}`}>
+    <span className={`estado estado-${COLORES_ESTADO[estado] || 'secondary'}`}>
       {estado === 'PROCESANDO' && <span className="spinner-grow spinner-grow-sm me-1" style={{ width: '.6rem', height: '.6rem' }} />}
       {estado}
     </span>
@@ -62,9 +62,9 @@ export function EstadoBadge({ estado }) {
 
 export function WorkerBadge({ worker }) {
   if (!worker) return <span className="text-muted">—</span>
-  const color = worker.endsWith('1') ? 'primary' : worker.endsWith('2') ? 'info' : 'dark'
+  const clase = worker.endsWith('1') ? 'worker-1' : worker.endsWith('2') ? 'worker-2' : 'worker-otro'
   return (
-    <span className={`badge rounded-pill text-bg-${color}`}>
+    <span className={`worker ${clase}`}>
       <i className="bi bi-cpu me-1" />
       {worker}
     </span>
@@ -109,10 +109,10 @@ export function Paginacion({ pagina, tamano, total, onCambiar }) {
 
 export function Encabezado({ icono, titulo, subtitulo, children }) {
   return (
-    <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div className="encabezado">
       <div>
-        <h2 className="h4 mb-0"><i className={`bi ${icono} me-2 text-primary`} />{titulo}</h2>
-        {subtitulo && <small className="text-muted">{subtitulo}</small>}
+        <h1><i className={`bi ${icono}`} aria-hidden="true" />{titulo}</h1>
+        {subtitulo && <p>{subtitulo}</p>}
       </div>
       <div className="d-flex gap-2">{children}</div>
     </div>
